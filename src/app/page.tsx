@@ -1,103 +1,216 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import React, { useEffect, useState } from "react";
+
+type Task = {
+  id: string;
+  name: string;
+  completed: boolean;
+};
+
+export default function Page() {
+  const STORAGE_KEY = "tasks_v1";
+
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<"all" | "completed" | "pending">("all");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingText, setEditingText] = useState("");
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) setTasks(JSON.parse(raw));
+    } catch (e) {
+      console.error("failed to load tasks:", e);
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+    } catch (e) {
+      console.error("failed to save tasks:", e);
+    }
+  }, [tasks]);
+
+  function makeId() {
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  }
+
+  function addTask(e?: React.FormEvent) {
+    e?.preventDefault();
+    const name = query.trim();
+    if (!name) return;
+    const newTask: Task = { id: makeId(), name, completed: false };
+    setTasks((p) => [newTask, ...p]);
+    setQuery("");
+  }
+
+  function toggleTask(id: string) {
+    setTasks((p) => p.map((t) => (t.id === id ? { ...t, completed: !t.completed } : t)));
+  }
+
+  function deleteTask(id: string) {
+    setTasks((p) => p.filter((t) => t.id !== id));
+  }
+
+  function startEdit(t: Task) {
+    setEditingId(t.id);
+    setEditingText(t.name);
+  }
+
+  function saveEdit() {
+    if (!editingId) return;
+    const text = editingText.trim();
+    if (!text) return;
+    setTasks((p) => p.map((t) => (t.id === editingId ? { ...t, name: text } : t)));
+    setEditingId(null);
+    setEditingText("");
+  }
+
+  function cancelEdit() {
+    setEditingId(null);
+    setEditingText("");
+  }
+
+  const visibleTasks = tasks.filter((t) => {
+    if (filter === "all") return true;
+    if (filter === "completed") return t.completed;
+    return !t.completed;
+  });
+
   return (
-    <div className="font-sans grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="font-mono list-inside list-decimal text-sm/6 text-center sm:text-left">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] font-mono font-semibold px-1 py-0.5 rounded">
-              src/app/page.tsx
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
+    <main className="min-h-screen bg-gradient-to-br from-indigo-50 via-white to-pink-50 flex items-center justify-center p-4">
+      <div className="w-full max-w-xl">
+        <div className="bg-white rounded-3xl shadow-2xl p-6 md:p-8 transition-transform hover:scale-[1.01]">
+          <h1 className="text-3xl md:text-4xl font-bold text-indigo-700 mb-6 text-center tracking-wide">
+            My Task Manager
+          </h1>
 
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
+          {/* Add Form */}
+          <form onSubmit={addTask} className="flex gap-3 mb-5">
+            <input
+              type="text"
+              placeholder="Add a new task..."
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              className="flex-1 px-4 py-3 rounded-xl border border-indigo-200 shadow-sm focus:ring-2 focus:ring-indigo-400 focus:outline-none transition"
             />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
+            <button
+              type="submit"
+              className="px-5 py-3 rounded-xl bg-indigo-600 text-white font-semibold hover:bg-indigo-700 shadow-lg transition"
+            >
+              Add
+            </button>
+          </form>
+
+          {/* Filters */}
+          <div className="flex justify-center gap-3 mb-5 flex-wrap">
+            {(["all", "completed", "pending"] as const).map((f) => (
+              <button
+                key={f}
+                onClick={() => setFilter(f)}
+                className={`px-4 py-2 rounded-full text-sm font-medium border transition ${
+                  filter === f
+                    ? "bg-indigo-600 text-white border-indigo-600 shadow"
+                    : "bg-white text-indigo-600 border-indigo-300 hover:bg-indigo-50"
+                }`}
+              >
+                {f.charAt(0).toUpperCase() + f.slice(1)}
+              </button>
+            ))}
+          </div>
+
+          {/* Task List */}
+          <div className="space-y-3">
+            {visibleTasks.length === 0 ? (
+              <p className="text-center text-sm text-indigo-400 py-10">No tasks here — add your first task!</p>
+            ) : (
+              visibleTasks.map((task) => (
+                <div
+                  key={task.id}
+                  className="flex items-center justify-between gap-3 p-4 border border-indigo-100 rounded-2xl shadow hover:shadow-lg bg-white transition-transform transform hover:scale-[1.01]"
+                >
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="checkbox"
+                      checked={task.completed}
+                      onChange={() => toggleTask(task.id)}
+                      className="w-6 h-6 text-indigo-600 rounded-md"
+                      aria-label={`Mark ${task.name} as ${task.completed ? "pending" : "completed"}`}
+                    />
+
+                    {editingId === task.id ? (
+                      <input
+                        value={editingText}
+                        onChange={(e) => setEditingText(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") saveEdit();
+                          if (e.key === "Escape") cancelEdit();
+                        }}
+                        className="px-3 py-2 border rounded-lg outline-none w-64 md:w-96 shadow-sm focus:ring-2 focus:ring-indigo-300 transition"
+                        autoFocus
+                      />
+                    ) : (
+                      <span
+                        className={`text-sm md:text-base ${
+                          task.completed ? "line-through text-gray-400" : "text-gray-800"
+                        }`}
+                      >
+                        {task.name}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {editingId === task.id ? (
+                      <>
+                        <button
+                          onClick={saveEdit}
+                          className="px-3 py-1 rounded-lg bg-green-500 text-white text-sm shadow hover:bg-green-600 transition"
+                        >
+                          Save
+                        </button>
+                        <button
+                          onClick={cancelEdit}
+                          className="px-3 py-1 rounded-lg bg-gray-200 text-sm hover:bg-gray-300 transition"
+                        >
+                          Cancel
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          onClick={() => startEdit(task)}
+                          className="px-3 py-1 rounded-lg bg-indigo-100 text-indigo-700 text-sm hover:bg-indigo-200 transition"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          onClick={() => deleteTask(task.id)}
+                          className="px-3 py-1 rounded-lg bg-rose-100 text-rose-700 text-sm hover:bg-rose-200 transition"
+                        >
+                          Delete
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          {/* Footer */}
+          <div className="mt-6 text-center text-sm text-gray-400">
+            Saved in localStorage • Fully Responsive
+          </div>
         </div>
-      </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
-    </div>
+
+        <p className="text-center mt-4 text-xs text-gray-400">
+          Tip: Press Enter to add a task, Esc to cancel edit.
+        </p>
+      </div>
+    </main>
   );
 }
